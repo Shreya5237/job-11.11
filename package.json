@@ -1,0 +1,35 @@
+{
+  "name": "jobs-11-11",
+  "version": "1.0.0",
+  "private": true,
+  "description": "jobs$11:11 — AI-Powered Job Application Assistant powered by Sambo & NVIDIA Nemotron",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "dev": "npm run dev --workspace=@jobs1111/web",
+    "dev:extension": "npm run dev --workspace=@jobs1111/extension",
+    "build": "npm run build --workspaces --if-present",
+    "build:web": "npm run build --workspace=@jobs1111/web",
+    "build:extension": "npm run build --workspace=@jobs1111/extension",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "test:e2e": "playwright test",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "lint": "eslint packages apps tests"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.52.0",
+    "@types/node": "^22.14.0",
+    "@typescript-eslint/eslint-plugin": "^8.29.0",
+    "@typescript-eslint/parser": "^8.29.0",
+    "eslint": "^8.57.1",
+    "prettier": "^3.5.3",
+    "typescript": "^5.8.2",
+    "vitest": "^3.1.1"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  }
+}

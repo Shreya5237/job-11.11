@@ -1,0 +1,33 @@
+{
+  "manifest_version": 3,
+  "name": "Sambo — jobs$11:11 AI Assistant",
+  "version": "1.0.0",
+  "description": "User-authorized LinkedIn job discovery and application assistant for jobs$11:11.",
+  "permissions": [
+    "storage",
+    "activeTab",
+    "tabs"
+  ],
+  "host_permissions": [
+    "https://www.linkedin.com/jobs/*"
+  ],
+  "background": {
+    "service_worker": "background.js",
+    "type": "module"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://www.linkedin.com/jobs/*"
+      ],
+      "js": [
+        "content.js"
+      ],
+      "run_at": "document_idle"
+    }
+  ],
+  "action": {
+    "default_title": "Sambo — jobs$11:11",
+    "default_popup": "popup.html"
+  }
+}
