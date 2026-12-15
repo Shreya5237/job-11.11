@@ -5,6 +5,8 @@ import {
   CSE_ROLE_CATEGORIES,
   EMPLOYMENT_TYPE_OPTIONS,
   EXPERIENCE_LEVEL_OPTIONS,
+  FULLTIME_SALARY_RANGES,
+  INTERNSHIP_STIPEND_RANGES,
   SUGGESTED_LOCATIONS,
 } from '@jobs1111/shared-types';
 import { useApp } from '@/hooks/useAppContext';
@@ -27,6 +29,9 @@ export function PreferencesPage() {
   const [employmentTypes, setEmploymentTypes] = useState<string[]>([]);
   const [experienceLevel, setExperienceLevel] = useState('Fresher');
   const [minimumMatchScore, setMinimumMatchScore] = useState(65);
+  const [fullTimeSalaryRange, setFullTimeSalaryRange] = useState('5–8 LPA');
+  const [internshipStipendRange, setInternshipStipendRange] = useState('₹15,000–₹25,000');
+  const [customSalaryExpectation, setCustomSalaryExpectation] = useState('');
   const [excludedCompanies, setExcludedCompanies] = useState('');
   const [savedNotice, setSavedNotice] = useState<string | null>(null);
 
@@ -37,6 +42,9 @@ export function PreferencesPage() {
     setEmploymentTypes(prefs.employmentTypes);
     setExperienceLevel(prefs.experienceLevel);
     setMinimumMatchScore(prefs.minimumMatchScore);
+    if (prefs.fullTimeSalaryRange) setFullTimeSalaryRange(prefs.fullTimeSalaryRange);
+    if (prefs.internshipStipendRange) setInternshipStipendRange(prefs.internshipStipendRange);
+    setCustomSalaryExpectation(prefs.customSalaryExpectation ?? '');
     setExcludedCompanies(prefs.excludedCompanies.join(', '));
   }, [prefs]);
 
@@ -54,6 +62,9 @@ export function PreferencesPage() {
       employmentTypes,
       experienceLevel,
       minimumMatchScore,
+      fullTimeSalaryRange,
+      internshipStipendRange,
+      customSalaryExpectation: customSalaryExpectation.trim() || null,
       excludedCompanies: excludedCompanies
         .split(',')
         .map((s) => s.trim())
@@ -182,6 +193,44 @@ export function PreferencesPage() {
                 onChange={(e) => setMinimumMatchScore(Number(e.target.value))}
               />
             </div>
+
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div className="flex flex-col gap-1.5">
+                <label className="text-xs font-medium">Full-time Salary Expectation</label>
+                <select
+                  value={fullTimeSalaryRange}
+                  onChange={(e) => setFullTimeSalaryRange(e.target.value)}
+                  className="h-9 rounded-lg border border-slate-200 bg-white px-2.5 text-xs"
+                >
+                  {FULLTIME_SALARY_RANGES.map((opt) => (
+                    <option key={opt} value={opt}>
+                      {opt}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="flex flex-col gap-1.5">
+                <label className="text-xs font-medium">Internship Stipend</label>
+                <select
+                  value={internshipStipendRange}
+                  onChange={(e) => setInternshipStipendRange(e.target.value)}
+                  className="h-9 rounded-lg border border-slate-200 bg-white px-2.5 text-xs"
+                >
+                  {INTERNSHIP_STIPEND_RANGES.map((opt) => (
+                    <option key={opt} value={opt}>
+                      {opt}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+
+            <Input
+              label="Custom Compensation Note (Optional)"
+              value={customSalaryExpectation}
+              onChange={(e) => setCustomSalaryExpectation(e.target.value)}
+              placeholder="e.g., Open to equity + 12 LPA base"
+            />
 
             <Input
               label="Excluded Companies (comma-separated)"

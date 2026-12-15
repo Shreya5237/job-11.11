@@ -1,9 +1,12 @@
 import type {
+  CertificationRecord,
   EducationRecord,
   IProfileRepository,
+  ProjectRecord,
   UserJobPreferences,
   UserProfile,
   UUID,
+  WorkExperienceRecord,
 } from '@jobs1111/shared-types';
 import { DEFAULT_TIMEZONE } from '@jobs1111/shared-types';
 import type { SupabaseClient } from '@supabase/supabase-js';
@@ -28,6 +31,8 @@ export class SupabaseProfileRepository implements IProfileRepository {
       email: data.email,
       phone: data.phone,
       headline: data.headline,
+      noticePeriodDays: data.notice_period_days ?? null,
+      noticePeriodLabel: data.notice_period_label ?? null,
       timezone: data.timezone || DEFAULT_TIMEZONE,
       onboardingStep: data.onboarding_step,
       onboardingCompleted: data.onboarding_completed,
@@ -43,6 +48,8 @@ export class SupabaseProfileRepository implements IProfileRepository {
     if (profile.email !== undefined) payload.email = profile.email;
     if (profile.phone !== undefined) payload.phone = profile.phone;
     if (profile.headline !== undefined) payload.headline = profile.headline;
+    if (profile.noticePeriodDays !== undefined) payload.notice_period_days = profile.noticePeriodDays;
+    if (profile.noticePeriodLabel !== undefined) payload.notice_period_label = profile.noticePeriodLabel;
     if (profile.timezone !== undefined) payload.timezone = profile.timezone;
     if (profile.onboardingStep !== undefined) payload.onboarding_step = profile.onboardingStep;
     if (profile.onboardingCompleted !== undefined) payload.onboarding_completed = profile.onboardingCompleted;
@@ -62,6 +69,8 @@ export class SupabaseProfileRepository implements IProfileRepository {
       email: data.email,
       phone: data.phone,
       headline: data.headline,
+      noticePeriodDays: data.notice_period_days ?? null,
+      noticePeriodLabel: data.notice_period_label ?? null,
       timezone: data.timezone,
       onboardingStep: data.onboarding_step,
       onboardingCompleted: data.onboarding_completed,
@@ -124,6 +133,161 @@ export class SupabaseProfileRepository implements IProfileRepository {
       createdAt: data.created_at,
       updatedAt: data.updated_at,
     };
+  }
+
+  public async deleteEducation(userId: UUID, id: UUID): Promise<void> {
+    const { error } = await this.client.from('education').delete().eq('id', id).eq('user_id', userId);
+    if (error) throw error;
+  }
+
+  public async getWorkExperience(userId: UUID): Promise<WorkExperienceRecord[]> {
+    const { data, error } = await this.client
+      .from('work_experience')
+      .select('*')
+      .eq('user_id', userId)
+      .order('created_at', { ascending: false });
+    if (error) throw error;
+    return (data ?? []).map((r) => ({
+      id: r.id,
+      userId: r.user_id,
+      company: r.company,
+      roleTitle: r.role_title,
+      experienceType: r.experience_type,
+      startDate: r.start_date,
+      endDate: r.end_date,
+      isCurrent: Boolean(r.is_current),
+      description: r.description,
+    }));
+  }
+
+  public async saveWorkExperience(
+    userId: UUID,
+    record: Omit<WorkExperienceRecord, 'id' | 'userId'>,
+  ): Promise<WorkExperienceRecord> {
+    const { data, error } = await this.client
+      .from('work_experience')
+      .insert({
+        user_id: userId,
+        company: record.company,
+        role_title: record.roleTitle,
+        experience_type: record.experienceType,
+        start_date: record.startDate ?? null,
+        end_date: record.endDate ?? null,
+        is_current: record.isCurrent,
+        description: record.description ?? null,
+      })
+      .select()
+      .single();
+    if (error) throw error;
+    return {
+      id: data.id,
+      userId: data.user_id,
+      company: data.company,
+      roleTitle: data.role_title,
+      experienceType: data.experience_type,
+      startDate: data.start_date,
+      endDate: data.end_date,
+      isCurrent: Boolean(data.is_current),
+      description: data.description,
+    };
+  }
+
+  public async deleteWorkExperience(userId: UUID, id: UUID): Promise<void> {
+    const { error } = await this.client.from('work_experience').delete().eq('id', id).eq('user_id', userId);
+    if (error) throw error;
+  }
+
+  public async getProjects(userId: UUID): Promise<ProjectRecord[]> {
+    const { data, error } = await this.client
+      .from('projects')
+      .select('*')
+      .eq('user_id', userId)
+      .order('created_at', { ascending: false });
+    if (error) throw error;
+    return (data ?? []).map((r) => ({
+      id: r.id,
+      userId: r.user_id,
+      title: r.title,
+      description: r.description,
+      technologies: r.technologies ?? [],
+      url: r.url,
+    }));
+  }
+
+  public async saveProject(
+    userId: UUID,
+    record: Omit<ProjectRecord, 'id' | 'userId'>,
+  ): Promise<ProjectRecord> {
+    const { data, error } = await this.client
+      .from('projects')
+      .insert({
+        user_id: userId,
+        title: record.title,
+        description: record.description ?? null,
+        technologies: record.technologies ?? [],
+        url: record.url ?? null,
+      })
+      .select()
+      .single();
+    if (error) throw error;
+    return {
+      id: data.id,
+      userId: data.user_id,
+      title: data.title,
+      description: data.description,
+      technologies: data.technologies ?? [],
+      url: data.url,
+    };
+  }
+
+  public async deleteProject(userId: UUID, id: UUID): Promise<void> {
+    const { error } = await this.client.from('projects').delete().eq('id', id).eq('user_id', userId);
+    if (error) throw error;
+  }
+
+  public async getCertifications(userId: UUID): Promise<CertificationRecord[]> {
+    const { data, error } = await this.client
+      .from('certifications')
+      .select('*')
+      .eq('user_id', userId)
+      .order('created_at', { ascending: false });
+    if (error) throw error;
+    return (data ?? []).map((r) => ({
+      id: r.id,
+      userId: r.user_id,
+      name: r.name,
+      issuer: r.issuer,
+      issueYear: r.issue_year,
+    }));
+  }
+
+  public async saveCertification(
+    userId: UUID,
+    record: Omit<CertificationRecord, 'id' | 'userId'>,
+  ): Promise<CertificationRecord> {
+    const { data, error } = await this.client
+      .from('certifications')
+      .insert({
+        user_id: userId,
+        name: record.name,
+        issuer: record.issuer ?? null,
+        issue_year: record.issueYear ?? null,
+      })
+      .select()
+      .single();
+    if (error) throw error;
+    return {
+      id: data.id,
+      userId: data.user_id,
+      name: data.name,
+      issuer: data.issuer,
+      issueYear: data.issue_year,
+    };
+  }
+
+  public async deleteCertification(userId: UUID, id: UUID): Promise<void> {
+    const { error } = await this.client.from('certifications').delete().eq('id', id).eq('user_id', userId);
+    if (error) throw error;
   }
 
   public async getPreferences(userId: UUID): Promise<UserJobPreferences | null> {

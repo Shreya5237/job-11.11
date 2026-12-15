@@ -26,3 +26,9 @@ Set these via Supabase CLI (`supabase secrets set ...`) or Supabase Dashboard ->
 | `NVIDIA_MODEL_ID` | No | Defaults to `nvidia/nemotron-3.5-lightning-30b-a3b` |
 | `NVIDIA_TIMEOUT_MS` | No | Request timeout in ms (defaults to `30000`) |
 | `SUPABASE_SERVICE_ROLE_KEY` | For `delete-account` | Used server-side only to delete auth users & storage files |
+| `GREENHOUSE_HARVEST_API_KEY` | Mode A ATS | Server-side Greenhouse API key for `ats-dispatch` |
+| `LEVER_API_KEY` | Mode A ATS | Server-side Lever API key for `ats-dispatch` |
+| `ASHBY_API_KEY` | Mode A ATS | Server-side Ashby API key for `ats-dispatch` |
+| `GMAIL_OAUTH_CLIENT_ID` | Mode B Email | Server-side Google OAuth client ID for `gmail-dispatch` |
+| `GMAIL_OAUTH_CLIENT_SECRET` | Mode B Email | Server-side Google OAuth client secret for `gmail-dispatch` |
+| `GMAIL_OAUTH_REFRESH_TOKEN` | Mode B Email | Server-side Google OAuth refresh token for `gmail-dispatch` |

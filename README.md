@@ -55,7 +55,7 @@ jobs-11-11/ (workspace root)
    Copy `.env.example` to `apps/web/.env` (for Vite public variables) and configure Supabase Edge Function secrets for `NVIDIA_API_KEY` and `SUPABASE_SERVICE_ROLE_KEY`. See [docs/ENVIRONMENT.md](./docs/ENVIRONMENT.md).
 
 3. **Apply Supabase Migrations & Edge Functions:**
-   Run the SQL migrations in `supabase/migrations/` in order (`000001`, `000002`, `000003`) and deploy `supabase/functions/*`.
+   Run the SQL migrations in `supabase/migrations/` in order (`000001` through `20261215000007_unified_linkedin_naukri.sql`) and deploy `supabase/functions/*`.
 
 4. **Run the Web App:**
    ```bash

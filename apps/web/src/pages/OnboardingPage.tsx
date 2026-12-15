@@ -251,7 +251,13 @@ export function OnboardingChatbotPage() {
       if (extracted.cgpa && !cgpa) setCgpa(extracted.cgpa);
       if (extracted.graduationYear) setGraduationYear(String(extracted.graduationYear));
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Failed to parse resume');
+      const msg =
+        err instanceof Error
+          ? err.message
+          : typeof err === 'object' && err !== null && 'message' in err
+            ? String((err as { message: unknown }).message)
+            : 'Failed to parse resume';
+      setErrorMsg(msg);
     } finally {
       setSaving(false);
     }

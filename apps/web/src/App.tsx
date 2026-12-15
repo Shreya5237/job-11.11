@@ -6,6 +6,7 @@ import { OnboardingChatbotPage } from '@/pages/OnboardingPage';
 import { DashboardLayout } from '@/layouts/DashboardLayout';
 import { OverviewPage } from '@/pages/OverviewPage';
 import { DiscoverJobsPage } from '@/pages/DiscoverJobsPage';
+import { ApprovalCenterPage } from '@/pages/ApprovalCenterPage';
 import { ApplicationsPage } from '@/pages/ApplicationsPage';
 import { ResponsesPage } from '@/pages/ResponsesPage';
 import { SamboChatPage } from '@/pages/SamboChatPage';
@@ -55,6 +56,7 @@ export function App() {
             >
               <Route path="/dashboard" element={<OverviewPage />} />
               <Route path="/discover" element={<DiscoverJobsPage />} />
+              <Route path="/approvals" element={<ApprovalCenterPage />} />
               <Route path="/applications" element={<ApplicationsPage />} />
               <Route path="/responses" element={<ResponsesPage />} />
               <Route path="/sambo" element={<SamboChatPage />} />

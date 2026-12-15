@@ -1,14 +1,21 @@
 import {
   DAILY_APPLICATION_LIMIT,
   DEFAULT_MATCH_WEIGHTS,
+  DEFAULT_TIMEZONE,
   type AgentMessage,
   type AgentSettings,
   type AppNotification,
+  type AutomationRun,
+  type AutomationSchedule,
   type ExtensionConnection,
   type IAgentRepository,
   type IExtensionRepository,
   type INotificationRepository,
+  type IPortalConnectionRepository,
+  type ISchedulerRepository,
+  type JobPlatform,
   type NotificationPreferences,
+  type PortalAgentStatusReport,
   type UUID,
 } from '@jobs1111/shared-types';
 import type { SupabaseClient } from '@supabase/supabase-js';
@@ -246,6 +253,8 @@ export class SupabaseNotificationRepository implements INotificationRepository {
       approvalRequired: data.approval_required ?? data.notify_approval_needed ?? true,
       verifiedResponse: data.verified_response ?? true,
       interviewScheduled: data.interview_scheduled ?? data.notify_interview ?? true,
+      followUpReminder: data.follow_up_reminder ?? true,
+      dailySummary: data.daily_summary ?? data.daily_report_enabled ?? true,
     };
   }
 
@@ -264,6 +273,7 @@ export class SupabaseNotificationRepository implements INotificationRepository {
           ...(patch.extensionDisconnected !== undefined ? { notify_connection_expired: patch.extensionDisconnected } : {}),
           ...(patch.approvalRequired !== undefined ? { notify_approval_needed: patch.approvalRequired } : {}),
           ...(patch.interviewScheduled !== undefined ? { notify_interview: patch.interviewScheduled } : {}),
+          ...(patch.dailySummary !== undefined ? { daily_report_enabled: patch.dailySummary } : {}),
         },
         { onConflict: 'user_id' },
       )
@@ -282,6 +292,8 @@ export class SupabaseNotificationRepository implements INotificationRepository {
       approvalRequired: data.approval_required ?? data.notify_approval_needed ?? true,
       verifiedResponse: data.verified_response ?? true,
       interviewScheduled: data.interview_scheduled ?? data.notify_interview ?? true,
+      followUpReminder: data.follow_up_reminder ?? true,
+      dailySummary: data.daily_summary ?? data.daily_report_enabled ?? true,
     };
   }
 }
@@ -336,6 +348,223 @@ export class SupabaseExtensionRepository implements IExtensionRepository {
       linkedinSessionDetected: data.linkedin_session_detected,
       lastSyncAt: data.last_sync_at,
       updatedAt: data.updated_at,
+    };
+  }
+}
+
+export class SupabaseSchedulerRepository implements ISchedulerRepository {
+  constructor(private readonly client: SupabaseClient) {}
+
+  public async getSchedule(userId: UUID): Promise<AutomationSchedule> {
+    const { data, error } = await this.client
+      .from('automation_schedules')
+      .select('*')
+      .eq('user_id', userId)
+      .maybeSingle();
+
+    if (error && error.code !== '42P01') throw error;
+    if (!data) {
+      return {
+        id: userId,
+        userId,
+        enabled: false,
+        cadence: 'daily',
+        runTimeLocal: '09:00',
+        timezone: DEFAULT_TIMEZONE,
+        locationFilters: [],
+        minMatchScore: 70,
+        maxDailyLimit: DAILY_APPLICATION_LIMIT,
+        lastRunAt: null,
+        nextRunAt: null,
+        updatedAt: new Date().toISOString(),
+      };
+    }
+
+    return {
+      id: data.id,
+      userId: data.user_id,
+      enabled: Boolean(data.enabled),
+      cadence: data.cadence,
+      runTimeLocal: data.run_time_local,
+      timezone: data.timezone,
+      locationFilters: data.location_filters ?? [],
+      minMatchScore: data.min_match_score,
+      maxDailyLimit: Math.min(data.max_daily_limit, DAILY_APPLICATION_LIMIT),
+      lastRunAt: data.last_run_at,
+      nextRunAt: data.next_run_at,
+      updatedAt: data.updated_at,
+    };
+  }
+
+  public async upsertSchedule(userId: UUID, patch: Partial<AutomationSchedule>): Promise<AutomationSchedule> {
+    const current = await this.getSchedule(userId);
+    const payload = {
+      user_id: userId,
+      enabled: patch.enabled ?? current.enabled,
+      cadence: patch.cadence ?? current.cadence,
+      run_time_local: patch.runTimeLocal ?? current.runTimeLocal,
+      timezone: patch.timezone ?? current.timezone,
+      location_filters: patch.locationFilters ?? current.locationFilters,
+      min_match_score: patch.minMatchScore ?? current.minMatchScore,
+      max_daily_limit: Math.min(patch.maxDailyLimit ?? current.maxDailyLimit, DAILY_APPLICATION_LIMIT),
+      last_run_at: patch.lastRunAt !== undefined ? patch.lastRunAt : current.lastRunAt,
+      next_run_at: patch.nextRunAt !== undefined ? patch.nextRunAt : current.nextRunAt,
+    };
+
+    const { data, error } = await this.client
+      .from('automation_schedules')
+      .upsert(payload, { onConflict: 'user_id' })
+      .select()
+      .single();
+
+    if (error) throw error;
+    return {
+      id: data.id,
+      userId: data.user_id,
+      enabled: Boolean(data.enabled),
+      cadence: data.cadence,
+      runTimeLocal: data.run_time_local,
+      timezone: data.timezone,
+      locationFilters: data.location_filters ?? [],
+      minMatchScore: data.min_match_score,
+      maxDailyLimit: data.max_daily_limit,
+      lastRunAt: data.last_run_at,
+      nextRunAt: data.next_run_at,
+      updatedAt: data.updated_at,
+    };
+  }
+
+  public async listRuns(userId: UUID, limit = 20): Promise<AutomationRun[]> {
+    const { data, error } = await this.client
+      .from('automation_runs')
+      .select('*')
+      .eq('user_id', userId)
+      .order('started_at', { ascending: false })
+      .limit(limit);
+
+    if (error) {
+      if (error.code === '42P01') return [];
+      throw error;
+    }
+    return (data ?? []).map((r) => ({
+      id: r.id,
+      userId: r.user_id,
+      scheduleId: r.schedule_id,
+      triggerType: r.trigger_type,
+      status: r.status,
+      jobsProcessed: r.jobs_processed,
+      matchesFound: r.matches_found,
+      summary: r.summary,
+      errorMessage: r.error_message,
+      startedAt: r.started_at,
+      completedAt: r.completed_at,
+    }));
+  }
+
+  public async recordRun(run: Omit<AutomationRun, 'id'>): Promise<AutomationRun> {
+    const { data, error } = await this.client
+      .from('automation_runs')
+      .insert({
+        user_id: run.userId,
+        schedule_id: run.scheduleId ?? null,
+        trigger_type: run.triggerType,
+        status: run.status,
+        jobs_processed: run.jobsProcessed,
+        matches_found: run.matchesFound,
+        summary: run.summary ?? null,
+        error_message: run.errorMessage ?? null,
+        started_at: run.startedAt,
+        completed_at: run.completedAt ?? null,
+      })
+      .select()
+      .single();
+
+    if (error) throw error;
+    return {
+      id: data.id,
+      userId: data.user_id,
+      scheduleId: data.schedule_id,
+      triggerType: data.trigger_type,
+      status: data.status,
+      jobsProcessed: data.jobs_processed,
+      matchesFound: data.matches_found,
+      summary: data.summary,
+      errorMessage: data.error_message,
+      startedAt: data.started_at,
+      completedAt: data.completed_at,
+    };
+  }
+}
+
+export class SupabasePortalConnectionRepository implements IPortalConnectionRepository {
+  constructor(private readonly client: SupabaseClient) {}
+
+  public async listPortalConnections(userId: UUID): Promise<PortalAgentStatusReport[]> {
+    const { data, error } = await this.client
+      .from('portal_connections')
+      .select('*')
+      .eq('user_id', userId);
+    if (error) {
+      if (error.code === '42P01') return [];
+      throw error;
+    }
+    return (data ?? []).map(this.mapRow);
+  }
+
+  public async getPortalConnection(userId: UUID, portal: JobPlatform): Promise<PortalAgentStatusReport | null> {
+    const { data, error } = await this.client
+      .from('portal_connections')
+      .select('*')
+      .eq('user_id', userId)
+      .eq('portal', portal)
+      .maybeSingle();
+    if (error) {
+      if (error.code === '42P01') return null;
+      throw error;
+    }
+    return data ? this.mapRow(data) : null;
+  }
+
+  public async upsertPortalConnection(
+    userId: UUID,
+    report: PortalAgentStatusReport,
+  ): Promise<PortalAgentStatusReport> {
+    const { data, error } = await this.client
+      .from('portal_connections')
+      .upsert(
+        {
+          user_id: userId,
+          portal: report.portal,
+          connection_status: report.connectionStatus,
+          capabilities: report.capabilities,
+          policy_restrictions: report.policyRestrictions,
+          current_operation: report.currentOperation,
+          manual_intervention_required: report.manualInterventionRequired,
+          last_error: report.errorDetails ?? null,
+          last_synced_at: report.lastSuccessfulSync ?? new Date().toISOString(),
+        },
+        { onConflict: 'user_id,portal' },
+      )
+      .select()
+      .single();
+
+    if (error) {
+      if (error.code === '42P01') return report;
+      throw error;
+    }
+    return this.mapRow(data);
+  }
+
+  private mapRow(row: Record<string, unknown>): PortalAgentStatusReport {
+    return {
+      portal: row.portal as JobPlatform,
+      capabilities: (row.capabilities as PortalAgentStatusReport['capabilities']) ?? [],
+      connectionStatus: row.connection_status as PortalAgentStatusReport['connectionStatus'],
+      lastSuccessfulSync: (row.last_synced_at as string | null) ?? null,
+      currentOperation: (row.current_operation as string | null) ?? 'Idle',
+      policyRestrictions: (row.policy_restrictions as string[]) ?? [],
+      errorDetails: (row.last_error as string | null) ?? null,
+      manualInterventionRequired: Boolean(row.manual_intervention_required),
     };
   }
 }

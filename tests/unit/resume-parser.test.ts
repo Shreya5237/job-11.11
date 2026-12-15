@@ -45,4 +45,12 @@ describe('ResumeParser', () => {
     expect(parsed.degree).toBeNull();
     expect(parsed.cgpa).toBeNull();
   });
+
+  it('sanitizes null bytes and handles empty Project lines without throwing', async () => {
+    const noisy = 'Aarav\u0000\nProject:\nIntern at \nbad@@email.com\nSkills: Python';
+    const parsed = await parser.parseStructured(noisy);
+    expect(parsed.programmingLanguages).toContain('Python');
+    expect(parsed.email).toBeNull();
+    expect(parsed.projects).toEqual([]);
+  });
 });

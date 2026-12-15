@@ -170,16 +170,35 @@ export interface ScoringWeights {
   educationalEligibility: number;
   locationCompatibility: number;
   employmentPreference: number;
+  salaryCompatibility?: number;
 }
 
 export const DEFAULT_MATCH_WEIGHTS: ScoringWeights = {
-  technicalSkills: 35,
+  technicalSkills: 30,
   roleRelevance: 20,
-  experienceCompatibility: 15,
-  educationalEligibility: 10,
+  educationalEligibility: 15,
+  experienceCompatibility: 10,
   locationCompatibility: 10,
   employmentPreference: 10,
+  salaryCompatibility: 5,
 };
+
+export const UNIFIED_PIPELINE_STATUSES = [
+  'DISCOVERED',
+  'QUALIFIED',
+  'PREPARING',
+  'PENDING_APPROVAL',
+  'READY_TO_SUBMIT',
+  'SUBMITTING',
+  'SUBMITTED',
+  'MANUAL_HANDOFF',
+  'FAILED',
+  'BLOCKED',
+  'REJECTED',
+  'DUPLICATE',
+] as const;
+
+export const POLICY_VERSION = '2026.12.1' as const;
 
 export const ONBOARDING_WELCOME_MESSAGE =
   "Hey! I'm Sambo, your personal AI job application assistant.\n\nI'll help you find relevant opportunities, understand your job compatibility, and manage your LinkedIn applications.\n\nLet's build your professional profile first.";

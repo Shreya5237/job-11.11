@@ -2,14 +2,19 @@
   "manifest_version": 3,
   "name": "Sambo — jobs$11:11 AI Assistant",
   "version": "1.0.0",
-  "description": "User-authorized LinkedIn job discovery and application assistant for jobs$11:11.",
+  "description": "User-authorized LinkedIn, Naukri, Indeed, and Career Page job discovery, matching, and form-fill assistant for jobs$11:11.",
   "permissions": [
     "storage",
     "activeTab",
-    "tabs"
+    "tabs",
+    "scripting"
   ],
   "host_permissions": [
-    "https://www.linkedin.com/jobs/*"
+    "https://www.linkedin.com/*",
+    "https://www.naukri.com/*",
+    "https://*.indeed.com/*",
+    "https://*.supabase.co/*",
+    "http://localhost:5173/*"
   ],
   "background": {
     "service_worker": "background.js",
@@ -18,7 +23,9 @@
   "content_scripts": [
     {
       "matches": [
-        "https://www.linkedin.com/jobs/*"
+        "https://www.linkedin.com/jobs/*",
+        "https://www.naukri.com/*",
+        "https://*.indeed.com/*"
       ],
       "js": [
         "content.js"

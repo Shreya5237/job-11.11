@@ -7,6 +7,7 @@ import type {
   IApplicationRepository,
   IDailyLimitRepository,
   JobApplication,
+  QuotaReservation,
   SubmitApplicationInput,
   SubmitApplicationResult,
   UUID,
@@ -69,6 +70,97 @@ export class SupabaseApplicationRepository implements IApplicationRepository, ID
     };
   }
 
+  public async reserveQuotaSlot(
+    userId: UUID,
+    discoveredJobId: UUID,
+    timezone: string,
+  ): Promise<{ reserved: boolean; reservation?: QuotaReservation; reason?: string }> {
+    const { data, error } = await this.client.rpc('reserve_daily_quota_slot', {
+      p_user_id: userId,
+      p_discovered_job_id: discoveredJobId,
+      p_timezone: timezone,
+    });
+
+    if (error) {
+      if (error.code === '42883' || error.code === '42P01') {
+        const usage = await this.getDailyUsage(userId, timezone);
+        if (usage.submittedCount >= usage.dailyLimit) {
+          return { reserved: false, reason: 'quota_exhausted' };
+        }
+        return {
+          reserved: true,
+          reservation: {
+            id: `${userId}:${discoveredJobId}`,
+            userId,
+            discoveredJobId,
+            usageDate: usage.usageDate,
+            timezone,
+            status: 'reserved',
+            createdAt: new Date().toISOString(),
+          },
+        };
+      }
+      throw error;
+    }
+
+    if (!data?.reserved) {
+      return { reserved: false, reason: data?.reason ?? 'quota_exhausted' };
+    }
+
+    return {
+      reserved: true,
+      reservation: {
+        id: data.reservationId ?? `${userId}:${discoveredJobId}`,
+        userId,
+        discoveredJobId,
+        usageDate: data.usageDate,
+        timezone,
+        status: 'reserved',
+        createdAt: new Date().toISOString(),
+      },
+    };
+  }
+
+  public async releaseQuotaSlot(userId: UUID, discoveredJobId: UUID): Promise<void> {
+    const { error } = await this.client
+      .from('daily_quota_reservations')
+      .update({ status: 'released' })
+      .eq('user_id', userId)
+      .eq('discovered_job_id', discoveredJobId);
+    if (error && error.code !== '42P01') throw error;
+  }
+
+  public async markQuotaUncertain(userId: UUID, discoveredJobId: UUID): Promise<void> {
+    const { error } = await this.client
+      .from('daily_quota_reservations')
+      .update({ status: 'uncertain' })
+      .eq('user_id', userId)
+      .eq('discovered_job_id', discoveredJobId);
+    if (error && error.code !== '42P01') throw error;
+  }
+
+  public async listQuotaReservations(userId: UUID, timezone: string): Promise<QuotaReservation[]> {
+    const usage = await this.getDailyUsage(userId, timezone);
+    const { data, error } = await this.client
+      .from('daily_quota_reservations')
+      .select('*')
+      .eq('user_id', userId)
+      .eq('usage_date', usage.usageDate);
+    if (error) {
+      if (error.code === '42P01') return [];
+      throw error;
+    }
+    return (data ?? []).map((r) => ({
+      id: r.id,
+      userId: r.user_id,
+      discoveredJobId: r.discovered_job_id,
+      usageDate: r.usage_date,
+      timezone: r.timezone,
+      status: r.status,
+      createdAt: r.created_at,
+    }));
+  }
+
   public async submitApplicationAtomic(input: SubmitApplicationInput): Promise<SubmitApplicationResult> {
     const { data, error } = await this.client.rpc('submit_job_application_atomic', {
       p_user_id: input.userId,
@@ -110,6 +202,25 @@ export class SupabaseApplicationRepository implements IApplicationRepository, ID
       description: note ?? null,
     });
 
+    return this.mapApplication(data);
+  }
+
+  public async updateApplicationDetails(
+    userId: UUID,
+    applicationId: UUID,
+    patch: { notes?: string | null; followUpDate?: string | null },
+  ): Promise<JobApplication> {
+    const payload: Record<string, unknown> = {};
+    if (patch.notes !== undefined) payload.notes = patch.notes;
+    if (patch.followUpDate !== undefined) payload.follow_up_date = patch.followUpDate;
+    const { data, error } = await this.client
+      .from('job_applications')
+      .update(payload)
+      .eq('id', applicationId)
+      .eq('user_id', userId)
+      .select()
+      .single();
+    if (error) throw error;
     return this.mapApplication(data);
   }
 
@@ -215,12 +326,21 @@ export class SupabaseApplicationRepository implements IApplicationRepository, ID
   }
 
   public async getDashboardKpis(userId: UUID, timezone: string): Promise<DashboardKpis> {
-    const { data, error } = await this.client.rpc('get_dashboard_kpis', {
-      p_user_id: userId,
-      p_timezone: timezone,
-    });
-    if (error) throw error;
-    return data as DashboardKpis;
+    const [rpcRes, appsRes, jobsRes] = await Promise.all([
+      this.client.rpc('get_dashboard_kpis', { p_user_id: userId, p_timezone: timezone }),
+      this.client.from('job_applications').select('status').eq('user_id', userId),
+      this.client.from('discovered_jobs').select('is_shortlisted').eq('user_id', userId).eq('is_shortlisted', true),
+    ]);
+    if (rpcRes.error) throw rpcRes.error;
+    const apps = appsRes.data ?? [];
+    const pending = apps.filter((a) => ['Discovered', 'Evaluated', 'Awaiting Approval', 'Applied'].includes(a.status)).length;
+    const rejections = apps.filter((a) => a.status === 'Rejected').length;
+    return {
+      ...(rpcRes.data as DashboardKpis),
+      jobsShortlisted: jobsRes.data?.length ?? 0,
+      applicationsPending: pending,
+      rejections,
+    };
   }
 
   private mapApplication(row: Record<string, unknown>): JobApplication {
@@ -230,6 +350,7 @@ export class SupabaseApplicationRepository implements IApplicationRepository, ID
       discoveredJobId: row.discovered_job_id as string,
       resumeId: (row.resume_id as string | null) ?? null,
       externalJobId: row.external_job_id as string,
+      platform: (row.platform as JobApplication['platform']) ?? 'linkedin',
       jobTitle: row.job_title as string,
       company: row.company as string,
       location: (row.location as string | null) ?? null,
@@ -237,6 +358,8 @@ export class SupabaseApplicationRepository implements IApplicationRepository, ID
       matchScore: row.match_score !== null ? Number(row.match_score) : null,
       status: row.status as ApplicationStatus,
       linkedinUrl: row.linkedin_url as string,
+      notes: (row.notes as string | null) ?? null,
+      followUpDate: (row.follow_up_date as string | null) ?? null,
       appliedAt: (row.applied_at as string | null) ?? null,
       failureReason: (row.failure_reason as string | null) ?? null,
       createdAt: row.created_at as string,

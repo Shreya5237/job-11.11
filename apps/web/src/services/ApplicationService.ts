@@ -71,6 +71,17 @@ export class ApplicationService {
     return this.applicationRepo.updateApplicationStatus(userId, applicationId, parsed.data.status, parsed.data.note);
   }
 
+  public async updateDetails(
+    userId: UUID,
+    applicationId: UUID,
+    patch: { notes?: string | null; followUpDate?: string | null },
+  ): Promise<JobApplication> {
+    if (!this.applicationRepo.updateApplicationDetails) {
+      throw new Error('Application details update not supported');
+    }
+    return this.applicationRepo.updateApplicationDetails(userId, applicationId, patch);
+  }
+
   public async listResponses(userId: UUID): Promise<ApplicationResponseRecord[]> {
     return this.applicationRepo.listResponses(userId);
   }

@@ -83,9 +83,11 @@ test.describe('jobs$11:11 End-to-End User Journey', () => {
     await expect(page.getByText('Step 10 of 10')).toBeVisible();
     await page.getByRole('button', { name: 'Activate Sambo' }).click();
 
-    // Redirected to Dashboard with real 0/20 stats
+    // Redirected to Dashboard with real 0/20 stats and Portal Agent connection cards
     await expect(page).toHaveURL(/\/dashboard/);
     await expect(page.getByText('Welcome back, Aarav Sharma')).toBeVisible();
+    await expect(page.getByText('linkedin Agent')).toBeVisible();
+    await expect(page.getByText('naukri Agent')).toBeVisible();
     await expect(page.getByText('0 / 20').first()).toBeVisible();
 
     // Navigate to Discover Jobs & evaluate a LinkedIn job
@@ -100,8 +102,22 @@ test.describe('jobs$11:11 End-to-End User Journey', () => {
 
     await expect(page.getByText(/% • Strong Match/)).toBeVisible({ timeout: 25000 });
 
-    // Confirm & Record Application
-    await page.getByRole('button', { name: /Confirm & Record Application/i }).click();
+    // Evaluate a Naukri job and verify cross-portal filtering
+    await page.getByRole('button', { name: 'Evaluate LinkedIn Job' }).click();
+    await page.getByLabel('Source Portal').selectOption('naukri');
+    await page.getByLabel('Job Title').fill('Backend Developer');
+    await page.getByLabel('Company').fill('Zoho');
+    await page.getByLabel('Location').fill('Chennai');
+    await page.getByLabel('LinkedIn Job URL').fill('https://www.naukri.com/job-listings-backend-developer-zoho-12345678');
+    await page.getByLabel('Job Description').fill('Seeking a Java and TypeScript Backend Developer in Chennai.');
+    await page.getByRole('button', { name: 'Analyze & Score Match' }).click();
+
+    await page.getByLabel('Filter by portal').selectOption('naukri');
+    await expect(page.getByText('Backend Developer')).toBeVisible();
+    await page.getByLabel('Filter by portal').selectOption('linkedin');
+
+    // Confirm & Record Application for Stripe
+    await page.getByRole('button', { name: /Confirm & Record Application/i }).first().click();
     await expect(page.getByText(/Application recorded \(1\/20 used today\)/i)).toBeVisible();
 
     // Verify Overview KPIs and progress updated from actual store

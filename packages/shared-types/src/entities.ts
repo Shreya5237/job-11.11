@@ -9,6 +9,8 @@ export interface UserProfile {
   email: string;
   phone?: string | null;
   headline?: string | null;
+  noticePeriodDays?: number | null;
+  noticePeriodLabel?: string | null;
   timezone: string;
   onboardingStep: number;
   onboardingCompleted: boolean;
@@ -91,6 +93,9 @@ export interface ResumeRecord {
   rawText?: string | null;
   parsedData: ParsedResumeData;
   isPrimary: boolean;
+  targetJobId?: UUID | null;
+  userApproved?: boolean;
+  versionIdentifier?: string | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -131,7 +136,9 @@ export interface AgentSettings {
   updatedAt: string;
 }
 
-export type JobPlatform = 'linkedin';
+export type JobPlatform = 'linkedin' | 'naukri' | 'indeed' | 'career_page' | 'other';
+
+export type JobApplicationType = 'native' | 'external_ats' | 'email' | 'browser_assisted' | 'manual';
 
 export interface DiscoveredJob {
   id: UUID;
@@ -151,6 +158,12 @@ export interface DiscoveredJob {
   requiredTechnicalSkills: string[];
   preferredSkills: string[];
   responsibilities: string[];
+  applicationType?: JobApplicationType;
+  canonicalKey?: string | null;
+  postedAt?: string | null;
+  expiresAt?: string | null;
+  isSaved?: boolean;
+  isShortlisted?: boolean;
   discoveredAt: string;
 }
 
@@ -161,6 +174,7 @@ export interface JobMatchBreakdown {
   educationalEligibilityScore: number;
   locationCompatibilityScore: number;
   employmentPreferenceScore: number;
+  salaryCompatibilityScore?: number;
 }
 
 export interface JobMatchResult {
@@ -186,6 +200,7 @@ export interface JobApplication {
   discoveredJobId: UUID;
   resumeId?: UUID | null;
   externalJobId: string;
+  platform?: JobPlatform;
   jobTitle: string;
   company: string;
   location?: string | null;
@@ -193,6 +208,8 @@ export interface JobApplication {
   matchScore?: number | null;
   status: ApplicationStatus;
   linkedinUrl: string;
+  notes?: string | null;
+  followUpDate?: string | null;
   appliedAt?: string | null;
   failureReason?: string | null;
   createdAt: string;
@@ -205,14 +222,14 @@ export interface ApplicationEvent {
   applicationId?: UUID | null;
   discoveredJobId?: UUID | null;
   eventType:
-    | 'job_discovered'
-    | 'job_evaluated'
-    | 'match_generated'
-    | 'awaiting_approval'
-    | 'application_submitted'
-    | 'application_failed'
-    | 'response_received'
-    | 'status_updated';
+  | 'job_discovered'
+  | 'job_evaluated'
+  | 'match_generated'
+  | 'awaiting_approval'
+  | 'application_submitted'
+  | 'application_failed'
+  | 'response_received'
+  | 'status_updated';
   title: string;
   description?: string | null;
   metadata?: Record<string, unknown>;
@@ -270,7 +287,9 @@ export type NotificationType =
   | 'extension_disconnected'
   | 'approval_required'
   | 'verified_response'
-  | 'interview_scheduled';
+  | 'interview_scheduled'
+  | 'follow_up_reminder'
+  | 'daily_summary';
 
 export interface AppNotification {
   id: UUID;
@@ -294,6 +313,8 @@ export interface NotificationPreferences {
   approvalRequired: boolean;
   verifiedResponse: boolean;
   interviewScheduled: boolean;
+  followUpReminder?: boolean;
+  dailySummary?: boolean;
 }
 
 export interface AgentMessage {
@@ -306,11 +327,205 @@ export interface AgentMessage {
   createdAt: string;
 }
 
+export interface AutomationSchedule {
+  id: UUID;
+  userId: UUID;
+  enabled: boolean;
+  cadence: 'daily' | 'weekdays' | 'manual';
+  runTimeLocal: string;
+  timezone: string;
+  locationFilters: string[];
+  minMatchScore: number;
+  maxDailyLimit: number;
+  lastRunAt?: string | null;
+  nextRunAt?: string | null;
+  updatedAt: string;
+}
+
+export interface AutomationRun {
+  id: UUID;
+  userId: UUID;
+  scheduleId?: UUID | null;
+  triggerType: 'scheduled' | 'manual';
+  status: 'completed' | 'paused' | 'failed' | 'blocked';
+  jobsProcessed: number;
+  matchesFound: number;
+  summary?: string | null;
+  errorMessage?: string | null;
+  startedAt: string;
+  completedAt?: string | null;
+}
+
 export interface DashboardKpis {
   totalJobsDiscovered: number;
   jobsMatched: number;
+  jobsShortlisted?: number;
   applicationsSubmitted: number;
+  applicationsPending?: number;
   applicationsRemaining: number;
   responsesReceived: number;
   interviewsScheduled: number;
+  rejections?: number;
+}
+
+export interface PreferenceUpdateProposal {
+  roles?: string[];
+  locations?: string[];
+  employmentTypes?: string[];
+  experienceLevel?: string;
+  fullTimeSalaryRange?: string;
+  minimumMatchScore?: number;
+  noticePeriodLabel?: string;
+  summary: string;
+}
+
+export type PolicyDecision =
+  | 'API_SUBMISSION_ALLOWED'
+  | 'EMAIL_APPROVAL_REQUIRED'
+  | 'BROWSER_ASSISTED_ONLY'
+  | 'MANUAL_HANDOFF_REQUIRED'
+  | 'BLOCKED';
+
+export type SubmissionMode = 'ats_api' | 'email' | 'browser_assisted' | 'manual_handoff';
+
+export type SubmissionPipelineStatus =
+  | 'DISCOVERED'
+  | 'QUALIFIED'
+  | 'PREPARING'
+  | 'PENDING_APPROVAL'
+  | 'READY_TO_SUBMIT'
+  | 'SUBMITTING'
+  | 'SUBMITTED'
+  | 'FAILED'
+  | 'MANUAL_HANDOFF'
+  | 'BLOCKED'
+  | 'REJECTED'
+  | 'DUPLICATE';
+
+export type ATSProviderName = 'greenhouse' | 'lever' | 'ashby';
+
+export interface ScreeningQuestionAnswer {
+  questionId: string;
+  question: string;
+  required: boolean;
+  answer: string;
+  fieldType?: 'text' | 'textarea' | 'select' | 'boolean' | 'file';
+  options?: string[];
+}
+
+export interface ATSPublishedJobRequirement {
+  provider: ATSProviderName;
+  boardToken: string;
+  externalJobId: string;
+  title: string;
+  location?: string | null;
+  jobUrl: string;
+  description: string;
+  questions: Array<{
+    id: string;
+    label: string;
+    required: boolean;
+    fieldType: 'text' | 'textarea' | 'select' | 'boolean' | 'file';
+    options?: string[];
+  }>;
+  publicListingOnly: boolean;
+}
+
+export interface ATSIntegrationConfig {
+  id: UUID;
+  userId: UUID;
+  provider: ATSProviderName;
+  boardToken: string;
+  hasSubmissionCredentials: boolean;
+  permissionGranted: boolean;
+  authStatus: 'unconfigured' | 'authorized' | 'revoked' | 'expired';
+  lastVerifiedAt?: string | null;
+  updatedAt: string;
+}
+
+export interface EmailConnectionConfig {
+  id: UUID;
+  userId: UUID;
+  provider: 'gmail';
+  senderEmail?: string | null;
+  oauthConnected: boolean;
+  defaultCreateDraft: boolean;
+  lastVerifiedAt?: string | null;
+  updatedAt: string;
+}
+
+export interface PreparedApplication {
+  id: UUID;
+  userId: UUID;
+  discoveredJobId: UUID;
+  resumeId?: UUID | null;
+  company: string;
+  jobTitle: string;
+  jobDescription: string;
+  jobUrl: string;
+  eligibilityScore: number;
+  submissionMethod: SubmissionMode;
+  policyDecision: PolicyDecision;
+  pipelineStatus: SubmissionPipelineStatus;
+  generatedCoverLetter: string;
+  screeningAnswers: ScreeningQuestionAnswer[];
+  missingFields: string[];
+  atsProvider?: ATSProviderName | null;
+  atsBoardToken?: string | null;
+  atsJobId?: string | null;
+  recipientEmail?: string | null;
+  emailSubject?: string | null;
+  emailDeliveryStatus: 'none' | 'draft_created' | 'sent' | 'failed';
+  idempotencyKey: string;
+  contentHash?: string | null;
+  modelIdentifier?: string | null;
+  generationMetadata?: Record<string, unknown>;
+  approvedAt?: string | null;
+  submittedAt?: string | null;
+  failureReason?: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export type PortalCapability =
+  | 'session_detection'
+  | 'permitted_discovery'
+  | 'job_extraction'
+  | 'native_form_prepare'
+  | 'external_ats_detection'
+  | 'questionnaire_prepare'
+  | 'status_verification';
+
+export interface PortalAgentStatusReport {
+  portal: JobPlatform;
+  capabilities: PortalCapability[];
+  connectionStatus: 'connected' | 'disconnected' | 'session_expired' | 'needs_attention';
+  lastSuccessfulSync?: string | null;
+  currentOperation: string;
+  policyRestrictions: string[];
+  errorDetails?: string | null;
+  manualInterventionRequired: boolean;
+}
+
+export interface QuotaReservation {
+  id: UUID;
+  userId: UUID;
+  discoveredJobId: UUID;
+  usageDate: string;
+  timezone: string;
+  status: 'reserved' | 'committed' | 'released' | 'uncertain';
+  createdAt: string;
+}
+
+export interface SubmissionAuditRecord {
+  id: UUID;
+  userId: UUID;
+  preparedApplicationId?: UUID | null;
+  discoveredJobId?: UUID | null;
+  policyDecision: PolicyDecision;
+  submissionMethod: SubmissionMode;
+  pipelineStatus: SubmissionPipelineStatus;
+  actor: string;
+  details: Record<string, unknown>;
+  createdAt: string;
 }

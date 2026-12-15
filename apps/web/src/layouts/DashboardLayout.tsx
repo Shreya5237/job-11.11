@@ -7,6 +7,7 @@ import {
   Briefcase,
   CheckCheck,
   Compass,
+  FileCheck2,
   FileText,
   LayoutDashboard,
   LogOut,
@@ -26,6 +27,7 @@ import { Button } from '@/components/ui/Button';
 const NAV_ITEMS = [
   { to: '/dashboard', label: 'Overview', icon: LayoutDashboard },
   { to: '/discover', label: 'Discover Jobs', icon: Compass },
+  { to: '/approvals', label: 'Approval Center', icon: FileCheck2 },
   { to: '/applications', label: 'My Applications', icon: Briefcase },
   { to: '/responses', label: 'Responses', icon: MessageSquare },
   { to: '/sambo', label: 'Sambo AI', icon: Sparkles },

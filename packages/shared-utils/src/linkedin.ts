@@ -12,6 +12,8 @@ export class LinkedInPlatformProvider implements JobPlatformProvider {
       const parsed = new URL(url);
       if (!parsed.hostname.endsWith('linkedin.com')) return false;
       return (
+        parsed.pathname === '/jobs' ||
+        parsed.pathname === '/jobs/' ||
         parsed.pathname.startsWith('/jobs/view/') ||
         parsed.pathname.startsWith('/jobs/search') ||
         parsed.pathname.startsWith('/jobs/collections')

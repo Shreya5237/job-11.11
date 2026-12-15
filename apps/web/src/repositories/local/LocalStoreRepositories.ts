@@ -8,10 +8,15 @@ import {
   type ApplicationEvent,
   type ApplicationResponseRecord,
   type ApplicationStatus,
+  type ATSIntegrationConfig,
+  type AutomationRun,
+  type AutomationSchedule,
+  type CertificationRecord,
   type DailyApplicationUsage,
   type DashboardKpis,
   type DiscoveredJob,
   type EducationRecord,
+  type EmailConnectionConfig,
   type ExtensionConnection,
   type IAgentRepository,
   type IApplicationRepository,
@@ -19,24 +24,37 @@ import {
   type IExtensionRepository,
   type IJobRepository,
   type INotificationRepository,
+  type IPortalConnectionRepository,
   type IProfileRepository,
   type IResumeRepository,
+  type ISchedulerRepository,
+  type ISubmissionRepository,
   type JobApplication,
   type JobMatchResult,
+  type JobPlatform,
   type NotificationPreferences,
   type ParsedResumeData,
+  type PortalAgentStatusReport,
+  type PreparedApplication,
+  type ProjectRecord,
+  type QuotaReservation,
   type ResumeRecord,
+  type SubmissionAuditRecord,
   type SubmitApplicationInput,
   type SubmitApplicationResult,
   type UserJobPreferences,
   type UserProfile,
   type UUID,
+  type WorkExperienceRecord,
 } from '@jobs1111/shared-types';
 import { getLocalCalendarDate, getNextMidnightReset, resolveTimezone } from '@jobs1111/shared-utils';
 
 interface LocalDatabaseState {
   profiles: Record<UUID, UserProfile>;
   education: Record<UUID, EducationRecord[]>;
+  workExperience: Record<UUID, WorkExperienceRecord[]>;
+  projects: Record<UUID, ProjectRecord[]>;
+  certifications: Record<UUID, CertificationRecord[]>;
   preferences: Record<UUID, UserJobPreferences>;
   resumes: Record<UUID, ResumeRecord[]>;
   discoveredJobs: Record<UUID, DiscoveredJob[]>;
@@ -50,11 +68,22 @@ interface LocalDatabaseState {
   notifications: Record<UUID, AppNotification[]>;
   notificationPreferences: Record<UUID, NotificationPreferences>;
   extensionConnections: Record<UUID, ExtensionConnection>;
+  automationSchedules: Record<UUID, AutomationSchedule>;
+  automationRuns: Record<UUID, AutomationRun[]>;
+  preparedApplications: Record<UUID, PreparedApplication[]>;
+  atsIntegrations: Record<UUID, ATSIntegrationConfig[]>;
+  emailConnections: Record<UUID, EmailConnectionConfig>;
+  submissionAudits: Record<UUID, SubmissionAuditRecord[]>;
+  portalConnections: Record<UUID, Record<string, PortalAgentStatusReport>>;
+  quotaReservations: Record<UUID, QuotaReservation[]>;
 }
 
 const DEFAULT_STATE: LocalDatabaseState = {
   profiles: {},
   education: {},
+  workExperience: {},
+  projects: {},
+  certifications: {},
   preferences: {},
   resumes: {},
   discoveredJobs: {},
@@ -68,6 +97,14 @@ const DEFAULT_STATE: LocalDatabaseState = {
   notifications: {},
   notificationPreferences: {},
   extensionConnections: {},
+  automationSchedules: {},
+  automationRuns: {},
+  preparedApplications: {},
+  atsIntegrations: {},
+  emailConnections: {},
+  submissionAudits: {},
+  portalConnections: {},
+  quotaReservations: {},
 };
 
 const STORAGE_KEY = 'jobs1111_local_store_v1';
@@ -169,6 +206,14 @@ export class LocalProfileRepository implements IProfileRepository {
       email: profile.email ?? existing?.email ?? '',
       phone: profile.phone !== undefined ? profile.phone : existing?.phone ?? null,
       headline: profile.headline !== undefined ? profile.headline : existing?.headline ?? null,
+      noticePeriodDays:
+        profile.noticePeriodDays !== undefined
+          ? profile.noticePeriodDays
+          : existing?.noticePeriodDays ?? null,
+      noticePeriodLabel:
+        profile.noticePeriodLabel !== undefined
+          ? profile.noticePeriodLabel
+          : existing?.noticePeriodLabel ?? null,
       timezone: profile.timezone ?? existing?.timezone ?? DEFAULT_TIMEZONE,
       onboardingStep: profile.onboardingStep ?? existing?.onboardingStep ?? 1,
       onboardingCompleted: profile.onboardingCompleted ?? existing?.onboardingCompleted ?? false,
@@ -201,6 +246,76 @@ export class LocalProfileRepository implements IProfileRepository {
     this.ctx.getState().education[userId] = [item, ...list];
     this.ctx.save();
     return item;
+  }
+
+  public async deleteEducation(userId: UUID, id: UUID): Promise<void> {
+    this.ctx.getState().education[userId] = (this.ctx.getState().education[userId] ?? []).filter(
+      (e) => e.id !== id,
+    );
+    this.ctx.save();
+  }
+
+  public async getWorkExperience(userId: UUID): Promise<WorkExperienceRecord[]> {
+    return this.ctx.getState().workExperience[userId] ?? [];
+  }
+
+  public async saveWorkExperience(
+    userId: UUID,
+    record: Omit<WorkExperienceRecord, 'id' | 'userId'>,
+  ): Promise<WorkExperienceRecord> {
+    const item: WorkExperienceRecord = { ...record, id: createId(), userId };
+    const list = this.ctx.getState().workExperience[userId] ?? [];
+    this.ctx.getState().workExperience[userId] = [item, ...list];
+    this.ctx.save();
+    return item;
+  }
+
+  public async deleteWorkExperience(userId: UUID, id: UUID): Promise<void> {
+    this.ctx.getState().workExperience[userId] = (this.ctx.getState().workExperience[userId] ?? []).filter(
+      (e) => e.id !== id,
+    );
+    this.ctx.save();
+  }
+
+  public async getProjects(userId: UUID): Promise<ProjectRecord[]> {
+    return this.ctx.getState().projects[userId] ?? [];
+  }
+
+  public async saveProject(userId: UUID, record: Omit<ProjectRecord, 'id' | 'userId'>): Promise<ProjectRecord> {
+    const item: ProjectRecord = { ...record, id: createId(), userId };
+    const list = this.ctx.getState().projects[userId] ?? [];
+    this.ctx.getState().projects[userId] = [item, ...list];
+    this.ctx.save();
+    return item;
+  }
+
+  public async deleteProject(userId: UUID, id: UUID): Promise<void> {
+    this.ctx.getState().projects[userId] = (this.ctx.getState().projects[userId] ?? []).filter(
+      (p) => p.id !== id,
+    );
+    this.ctx.save();
+  }
+
+  public async getCertifications(userId: UUID): Promise<CertificationRecord[]> {
+    return this.ctx.getState().certifications[userId] ?? [];
+  }
+
+  public async saveCertification(
+    userId: UUID,
+    record: Omit<CertificationRecord, 'id' | 'userId'>,
+  ): Promise<CertificationRecord> {
+    const item: CertificationRecord = { ...record, id: createId(), userId };
+    const list = this.ctx.getState().certifications[userId] ?? [];
+    this.ctx.getState().certifications[userId] = [item, ...list];
+    this.ctx.save();
+    return item;
+  }
+
+  public async deleteCertification(userId: UUID, id: UUID): Promise<void> {
+    this.ctx.getState().certifications[userId] = (this.ctx.getState().certifications[userId] ?? []).filter(
+      (c) => c.id !== id,
+    );
+    this.ctx.save();
   }
 
   public async getPreferences(userId: UUID): Promise<UserJobPreferences | null> {
@@ -289,6 +404,29 @@ export class LocalResumeRepository implements IResumeRepository {
     return target;
   }
 
+  public async updateApplicationDetails(
+    userId: UUID,
+    applicationId: UUID,
+    patch: { notes?: string | null; followUpDate?: string | null },
+  ): Promise<JobApplication> {
+    const apps = this.ctx.getState().applications[userId] ?? [];
+    const target = apps.find((a) => a.id === applicationId);
+    if (!target) throw new Error('Application not found');
+    if (patch.notes !== undefined) target.notes = patch.notes;
+    if (patch.followUpDate !== undefined) target.followUpDate = patch.followUpDate;
+    target.updatedAt = this.ctx.now().toISOString();
+    this.ctx.save();
+    return target;
+  }
+
+  public async setPrimaryResume(userId: UUID, resumeId: UUID): Promise<void> {
+    const list = this.ctx.getState().resumes[userId] ?? [];
+    for (const r of list) {
+      r.isPrimary = r.id === resumeId;
+    }
+    this.ctx.save();
+  }
+
   public async deleteResume(userId: UUID, resumeId: UUID): Promise<void> {
     const list = this.ctx.getState().resumes[userId] ?? [];
     this.ctx.getState().resumes[userId] = list.filter((r) => r.id !== resumeId);
@@ -321,11 +459,27 @@ export class LocalJobRepository implements IJobRepository {
     const created: DiscoveredJob = {
       ...job,
       id: createId(),
+      isSaved: job.isSaved ?? false,
+      isShortlisted: job.isShortlisted ?? false,
       discoveredAt: this.ctx.now().toISOString(),
     };
     this.ctx.getState().discoveredJobs[job.userId] = [created, ...list];
     this.ctx.save();
     return created;
+  }
+
+  public async updateJobFlags(
+    userId: UUID,
+    jobId: UUID,
+    flags: { isSaved?: boolean; isShortlisted?: boolean },
+  ): Promise<void> {
+    const list = this.ctx.getState().discoveredJobs[userId] ?? [];
+    const target = list.find((j) => j.id === jobId);
+    if (target) {
+      if (flags.isSaved !== undefined) target.isSaved = flags.isSaved;
+      if (flags.isShortlisted !== undefined) target.isShortlisted = flags.isShortlisted;
+      this.ctx.save();
+    }
   }
 
   public async saveMatchResult(result: Omit<JobMatchResult, 'id' | 'evaluatedAt'>): Promise<JobMatchResult> {
@@ -394,7 +548,17 @@ export class LocalApplicationRepository implements IApplicationRepository, IDail
       usage.timezone = tz;
       usage.nextResetAt = getNextMidnightReset(now, tz);
 
-      if (usage.submittedCount >= effectiveLimit) {
+      // Count active reserved/uncertain slots belonging to OTHER jobs today
+      const reservations = (this.ctx.getState().quotaReservations ??= {});
+      const userReservations = (reservations[input.userId] ??= []);
+      const otherActiveReserved = userReservations.filter(
+        (r) =>
+          r.usageDate === usageDate &&
+          r.discoveredJobId !== input.discoveredJobId &&
+          (r.status === 'reserved' || r.status === 'uncertain'),
+      ).length;
+
+      if (usage.submittedCount + otherActiveReserved >= effectiveLimit) {
         return { accepted: false, reason: 'daily_limit_reached', usage: { ...usage } };
       }
 
@@ -422,6 +586,7 @@ export class LocalApplicationRepository implements IApplicationRepository, IDail
         discoveredJobId: job.id,
         resumeId: input.resumeId ?? null,
         externalJobId: job.externalJobId,
+        platform: job.platform,
         jobTitle: job.title,
         company: job.company,
         location: job.location ?? null,
@@ -436,6 +601,11 @@ export class LocalApplicationRepository implements IApplicationRepository, IDail
       };
       apps.unshift(app);
       usage.submittedCount += 1;
+
+      const existingRes = userReservations.find((r) => r.discoveredJobId === job.id);
+      if (existingRes) {
+        existingRes.status = 'committed';
+      }
 
       const events = (this.ctx.getState().events[input.userId] ??= []);
       events.unshift({
@@ -483,6 +653,83 @@ export class LocalApplicationRepository implements IApplicationRepository, IDail
     });
   }
 
+  public async reserveQuotaSlot(
+    userId: UUID,
+    discoveredJobId: UUID,
+    timezone: string,
+  ): Promise<{ reserved: boolean; reservation?: QuotaReservation; reason?: string }> {
+    return this.ctx.withTransactionLock(async () => {
+      const tz = resolveTimezone(timezone || this.ctx.getState().profiles[userId]?.timezone);
+      const now = this.ctx.now();
+      const usageDate = getLocalCalendarDate(now, tz);
+      const usage = await this.getDailyUsage(userId, tz);
+
+      const reservations = (this.ctx.getState().quotaReservations ??= {});
+      const userReservations = (reservations[userId] ??= []);
+      const activeReserved = userReservations.filter(
+        (r) =>
+          r.usageDate === usageDate &&
+          r.discoveredJobId !== discoveredJobId &&
+          (r.status === 'reserved' || r.status === 'uncertain'),
+      ).length;
+
+      if (usage.submittedCount + activeReserved >= usage.dailyLimit) {
+        return { reserved: false, reason: 'quota_exhausted' };
+      }
+
+      let existing = userReservations.find((r) => r.discoveredJobId === discoveredJobId);
+      if (existing) {
+        existing.status = 'reserved';
+        existing.usageDate = usageDate;
+        existing.timezone = tz;
+      } else {
+        existing = {
+          id: createId(),
+          userId,
+          discoveredJobId,
+          usageDate,
+          timezone: tz,
+          status: 'reserved',
+          createdAt: now.toISOString(),
+        };
+        userReservations.push(existing);
+      }
+      this.ctx.save();
+      return { reserved: true, reservation: { ...existing } };
+    });
+  }
+
+  public async releaseQuotaSlot(userId: UUID, discoveredJobId: UUID): Promise<void> {
+    return this.ctx.withTransactionLock(async () => {
+      const reservations = (this.ctx.getState().quotaReservations ??= {});
+      const userReservations = reservations[userId] ?? [];
+      const target = userReservations.find((r) => r.discoveredJobId === discoveredJobId);
+      if (target) {
+        target.status = 'released';
+        this.ctx.save();
+      }
+    });
+  }
+
+  public async markQuotaUncertain(userId: UUID, discoveredJobId: UUID): Promise<void> {
+    return this.ctx.withTransactionLock(async () => {
+      const reservations = (this.ctx.getState().quotaReservations ??= {});
+      const userReservations = reservations[userId] ?? [];
+      const target = userReservations.find((r) => r.discoveredJobId === discoveredJobId);
+      if (target) {
+        target.status = 'uncertain';
+        this.ctx.save();
+      }
+    });
+  }
+
+  public async listQuotaReservations(userId: UUID, timezone: string): Promise<QuotaReservation[]> {
+    const tz = resolveTimezone(timezone || this.ctx.getState().profiles[userId]?.timezone);
+    const usageDate = getLocalCalendarDate(this.ctx.now(), tz);
+    const reservations = this.ctx.getState().quotaReservations?.[userId] ?? [];
+    return reservations.filter((r) => r.usageDate === usageDate);
+  }
+
   public async updateApplicationStatus(
     userId: UUID,
     applicationId: UUID,
@@ -503,6 +750,21 @@ export class LocalApplicationRepository implements IApplicationRepository, IDail
       description: note ?? null,
     });
 
+    this.ctx.save();
+    return target;
+  }
+
+  public async updateApplicationDetails(
+    userId: UUID,
+    applicationId: UUID,
+    patch: { notes?: string | null; followUpDate?: string | null },
+  ): Promise<JobApplication> {
+    const apps = this.ctx.getState().applications[userId] ?? [];
+    const target = apps.find((a) => a.id === applicationId);
+    if (!target) throw new Error('Application not found');
+    if (patch.notes !== undefined) target.notes = patch.notes;
+    if (patch.followUpDate !== undefined) target.followUpDate = patch.followUpDate;
+    target.updatedAt = this.ctx.now().toISOString();
     this.ctx.save();
     return target;
   }
@@ -553,10 +815,15 @@ export class LocalApplicationRepository implements IApplicationRepository, IDail
     return {
       totalJobsDiscovered: jobs.length,
       jobsMatched: matches.filter((m) => m.matchScore >= 60).length,
+      jobsShortlisted: jobs.filter((j) => j.isShortlisted).length,
       applicationsSubmitted: submitted,
+      applicationsPending: apps.filter((a) =>
+        ['Discovered', 'Evaluated', 'Awaiting Approval', 'Applied'].includes(a.status),
+      ).length,
       applicationsRemaining: Math.max(0, usage.dailyLimit - usage.submittedCount),
       responsesReceived: responses.length,
       interviewsScheduled: apps.filter((a) => a.status === 'Interview').length,
+      rejections: apps.filter((a) => a.status === 'Rejected').length,
     };
   }
 }
@@ -661,6 +928,8 @@ export class LocalNotificationRepository implements INotificationRepository {
       approvalRequired: true,
       verifiedResponse: true,
       interviewScheduled: true,
+      followUpReminder: true,
+      dailySummary: true,
     };
     this.ctx.getState().notificationPreferences[userId] = defaults;
     this.ctx.save();
@@ -696,6 +965,195 @@ export class LocalExtensionRepository implements IExtensionRepository {
       updatedAt: this.ctx.now().toISOString(),
     };
     this.ctx.getState().extensionConnections[connection.userId] = saved;
+    this.ctx.save();
+    return saved;
+  }
+}
+
+export class LocalSchedulerRepository implements ISchedulerRepository {
+  constructor(private readonly ctx: LocalStoreContext) {}
+
+  public async getSchedule(userId: UUID): Promise<AutomationSchedule> {
+    const existing = this.ctx.getState().automationSchedules[userId];
+    if (existing) return existing;
+    const created: AutomationSchedule = {
+      id: createId(),
+      userId,
+      enabled: false,
+      cadence: 'daily',
+      runTimeLocal: '09:00',
+      timezone: DEFAULT_TIMEZONE,
+      locationFilters: [],
+      minMatchScore: 70,
+      maxDailyLimit: DAILY_APPLICATION_LIMIT,
+      lastRunAt: null,
+      nextRunAt: null,
+      updatedAt: this.ctx.now().toISOString(),
+    };
+    this.ctx.getState().automationSchedules[userId] = created;
+    this.ctx.save();
+    return created;
+  }
+
+  public async upsertSchedule(userId: UUID, patch: Partial<AutomationSchedule>): Promise<AutomationSchedule> {
+    const current = await this.getSchedule(userId);
+    const updated: AutomationSchedule = {
+      ...current,
+      ...patch,
+      maxDailyLimit: Math.min(patch.maxDailyLimit ?? current.maxDailyLimit, DAILY_APPLICATION_LIMIT),
+      updatedAt: this.ctx.now().toISOString(),
+    };
+    this.ctx.getState().automationSchedules[userId] = updated;
+    this.ctx.save();
+    return updated;
+  }
+
+  public async listRuns(userId: UUID, limit = 20): Promise<AutomationRun[]> {
+    return (this.ctx.getState().automationRuns[userId] ?? []).slice(0, limit);
+  }
+
+  public async recordRun(run: Omit<AutomationRun, 'id'>): Promise<AutomationRun> {
+    const list = (this.ctx.getState().automationRuns[run.userId] ??= []);
+    const created: AutomationRun = { ...run, id: createId() };
+    list.unshift(created);
+    this.ctx.save();
+    return created;
+  }
+}
+
+export class LocalSubmissionRepository implements ISubmissionRepository {
+  constructor(private readonly ctx: LocalStoreContext) {}
+
+  public async listPreparedApplications(userId: UUID): Promise<PreparedApplication[]> {
+    return this.ctx.getState().preparedApplications[userId] ?? [];
+  }
+
+  public async getPreparedByJobId(userId: UUID, discoveredJobId: UUID): Promise<PreparedApplication | null> {
+    const list = this.ctx.getState().preparedApplications[userId] ?? [];
+    return list.find((p) => p.discoveredJobId === discoveredJobId) ?? null;
+  }
+
+  public async upsertPreparedApplication(
+    input: Omit<PreparedApplication, 'id' | 'createdAt' | 'updatedAt'>,
+  ): Promise<PreparedApplication> {
+    const nowIso = this.ctx.now().toISOString();
+    const list = (this.ctx.getState().preparedApplications[input.userId] ??= []);
+    const existing = list.find((p) => p.discoveredJobId === input.discoveredJobId);
+    if (existing) {
+      Object.assign(existing, input, { updatedAt: nowIso });
+      this.ctx.save();
+      return existing;
+    }
+    const created: PreparedApplication = {
+      ...input,
+      id: createId(),
+      createdAt: nowIso,
+      updatedAt: nowIso,
+    };
+    list.unshift(created);
+    this.ctx.save();
+    return created;
+  }
+
+  public async updatePreparedApplication(
+    userId: UUID,
+    id: UUID,
+    patch: Partial<PreparedApplication>,
+  ): Promise<PreparedApplication> {
+    const list = this.ctx.getState().preparedApplications[userId] ?? [];
+    const target = list.find((p) => p.id === id);
+    if (!target) throw new Error('Prepared application not found');
+    Object.assign(target, patch, { updatedAt: this.ctx.now().toISOString() });
+    this.ctx.save();
+    return target;
+  }
+
+  public async listATSIntegrations(userId: UUID): Promise<ATSIntegrationConfig[]> {
+    return this.ctx.getState().atsIntegrations[userId] ?? [];
+  }
+
+  public async upsertATSIntegration(
+    userId: UUID,
+    config: Omit<ATSIntegrationConfig, 'id' | 'userId' | 'updatedAt'>,
+  ): Promise<ATSIntegrationConfig> {
+    const list = (this.ctx.getState().atsIntegrations[userId] ??= []);
+    const nowIso = this.ctx.now().toISOString();
+    const existing = list.find((i) => i.provider === config.provider);
+    if (existing) {
+      Object.assign(existing, config, { updatedAt: nowIso });
+      this.ctx.save();
+      return existing;
+    }
+    const created: ATSIntegrationConfig = {
+      ...config,
+      id: createId(),
+      userId,
+      updatedAt: nowIso,
+    };
+    list.push(created);
+    this.ctx.save();
+    return created;
+  }
+
+  public async getEmailConnection(userId: UUID): Promise<EmailConnectionConfig | null> {
+    return this.ctx.getState().emailConnections[userId] ?? null;
+  }
+
+  public async upsertEmailConnection(
+    userId: UUID,
+    config: Omit<EmailConnectionConfig, 'id' | 'userId' | 'updatedAt'>,
+  ): Promise<EmailConnectionConfig> {
+    const existing = this.ctx.getState().emailConnections[userId];
+    const saved: EmailConnectionConfig = {
+      ...config,
+      id: existing?.id ?? createId(),
+      userId,
+      updatedAt: this.ctx.now().toISOString(),
+    };
+    this.ctx.getState().emailConnections[userId] = saved;
+    this.ctx.save();
+    return saved;
+  }
+
+  public async recordSubmissionAudit(
+    audit: Omit<SubmissionAuditRecord, 'id' | 'createdAt'>,
+  ): Promise<SubmissionAuditRecord> {
+    const list = (this.ctx.getState().submissionAudits[audit.userId] ??= []);
+    const created: SubmissionAuditRecord = {
+      ...audit,
+      id: createId(),
+      createdAt: this.ctx.now().toISOString(),
+    };
+    list.unshift(created);
+    this.ctx.save();
+    return created;
+  }
+
+  public async listSubmissionAudits(userId: UUID, limit = 30): Promise<SubmissionAuditRecord[]> {
+    return (this.ctx.getState().submissionAudits[userId] ?? []).slice(0, limit);
+  }
+}
+
+export class LocalPortalConnectionRepository implements IPortalConnectionRepository {
+  constructor(private readonly ctx: LocalStoreContext) {}
+
+  public async listPortalConnections(userId: UUID): Promise<PortalAgentStatusReport[]> {
+    const map = this.ctx.getState().portalConnections?.[userId] ?? {};
+    return Object.values(map);
+  }
+
+  public async getPortalConnection(userId: UUID, portal: JobPlatform): Promise<PortalAgentStatusReport | null> {
+    return this.ctx.getState().portalConnections?.[userId]?.[portal] ?? null;
+  }
+
+  public async upsertPortalConnection(
+    userId: UUID,
+    report: PortalAgentStatusReport,
+  ): Promise<PortalAgentStatusReport> {
+    const all = (this.ctx.getState().portalConnections ??= {});
+    const userMap = (all[userId] ??= {});
+    const saved: PortalAgentStatusReport = { ...report };
+    userMap[report.portal] = saved;
     this.ctx.save();
     return saved;
   }

@@ -55,7 +55,13 @@ export function ResumePage() {
       queryClient.invalidateQueries({ queryKey: ['resumes', user.id] });
       queryClient.invalidateQueries({ queryKey: ['primaryResume', user.id] });
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Resume upload failed');
+      const msg =
+        err instanceof Error
+          ? err.message
+          : typeof err === 'object' && err !== null && 'message' in err
+            ? String((err as { message: unknown }).message)
+            : 'Resume upload failed';
+      setErrorMsg(msg);
     } finally {
       setUploading(false);
     }
@@ -75,6 +81,13 @@ export function ResumePage() {
   const handleDelete = async (resumeId: string) => {
     if (!user) return;
     await services.resumeRepo.deleteResume(user.id, resumeId);
+    queryClient.invalidateQueries({ queryKey: ['resumes', user.id] });
+    queryClient.invalidateQueries({ queryKey: ['primaryResume', user.id] });
+  };
+
+  const handleSetPrimary = async (resumeId: string) => {
+    if (!user) return;
+    await services.resumeRepo.setPrimaryResume?.(user.id, resumeId);
     queryClient.invalidateQueries({ queryKey: ['resumes', user.id] });
     queryClient.invalidateQueries({ queryKey: ['primaryResume', user.id] });
   };
@@ -134,10 +147,17 @@ export function ResumePage() {
                     ))}
                 </div>
 
-                <div className="flex items-center justify-between border-t border-slate-100 pt-3">
-                  <Button type="button" size="sm" variant="outline" onClick={() => handlePreview(r)}>
-                    <ExternalLink className="h-3.5 w-3.5" /> Preview
-                  </Button>
+                <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3">
+                  <div className="flex items-center gap-2">
+                    <Button type="button" size="sm" variant="outline" onClick={() => handlePreview(r)}>
+                      <ExternalLink className="h-3.5 w-3.5" /> Preview
+                    </Button>
+                    {!r.isPrimary && (
+                      <Button type="button" size="sm" variant="outline" onClick={() => handleSetPrimary(r.id)}>
+                        Set as Primary
+                      </Button>
+                    )}
+                  </div>
                   <Button type="button" size="sm" variant="ghost" onClick={() => handleDelete(r.id)}>
                     <Trash2 className="h-3.5 w-3.5 text-[#DC2626]" /> Delete
                   </Button>

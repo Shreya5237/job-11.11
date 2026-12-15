@@ -62,3 +62,28 @@ UPDATE storage.buckets
 -- 5. Update agent_settings default model identifier to active Nemotron 3.5 model
 ALTER TABLE public.agent_settings
   ALTER COLUMN model_identifier SET DEFAULT 'nvidia/nemotron-3.5-lightning-30b-a3b';
+
+-- 6. Backfill public.users and initial profile rows for any pre-existing auth.users
+INSERT INTO public.users (id, email)
+SELECT id, COALESCE(email, '') FROM auth.users
+ON CONFLICT (id) DO NOTHING;
+
+INSERT INTO public.user_profiles (user_id, email, full_name)
+SELECT id, COALESCE(email, ''), COALESCE(raw_user_meta_data->>'full_name', '') FROM auth.users
+ON CONFLICT (user_id) DO NOTHING;
+
+INSERT INTO public.user_preferences (user_id)
+SELECT id FROM auth.users
+ON CONFLICT (user_id) DO NOTHING;
+
+INSERT INTO public.user_settings (user_id)
+SELECT id FROM auth.users
+ON CONFLICT (user_id) DO NOTHING;
+
+INSERT INTO public.agent_settings (user_id)
+SELECT id FROM auth.users
+ON CONFLICT (user_id) DO NOTHING;
+
+INSERT INTO public.notification_preferences (user_id)
+SELECT id FROM auth.users
+ON CONFLICT (user_id) DO NOTHING;

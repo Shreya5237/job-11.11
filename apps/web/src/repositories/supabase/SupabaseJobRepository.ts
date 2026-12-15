@@ -35,6 +35,12 @@ export class SupabaseJobRepository implements IJobRepository {
         requiredTechnicalSkills: req?.required_technical_skills ?? [],
         preferredSkills: req?.preferred_skills ?? [],
         responsibilities: req?.responsibilities ?? [],
+        postedAt: row.posted_at ?? null,
+        expiresAt: row.expires_at ?? null,
+        applicationType: row.application_type ?? 'browser_assisted',
+        canonicalKey: row.canonical_key ?? null,
+        isSaved: Boolean(row.is_saved),
+        isShortlisted: Boolean(row.is_shortlisted),
         discoveredAt: row.discovered_at,
         match: m
           ? {
@@ -59,27 +65,44 @@ export class SupabaseJobRepository implements IJobRepository {
   }
 
   public async upsertDiscoveredJob(job: Omit<DiscoveredJob, 'id' | 'discoveredAt'>): Promise<DiscoveredJob> {
-    const { data, error } = await this.client
+    const basePayload = {
+      user_id: job.userId,
+      platform: job.platform,
+      external_job_id: job.externalJobId,
+      job_url: job.jobUrl,
+      title: job.title,
+      company: job.company,
+      location: job.location ?? null,
+      employment_type: job.employmentType ?? null,
+      work_mode: job.workMode ?? null,
+      experience_requirements: job.experienceRequirements ?? null,
+      salary_text: job.salaryText ?? null,
+      description: job.description,
+      ...(job.postedAt !== undefined ? { posted_at: job.postedAt } : {}),
+    };
+
+    const extendedPayload = {
+      ...basePayload,
+      ...(job.applicationType !== undefined ? { application_type: job.applicationType } : {}),
+      ...(job.expiresAt !== undefined ? { expires_at: job.expiresAt } : {}),
+      ...(job.canonicalKey !== undefined ? { canonical_key: job.canonicalKey } : {}),
+    };
+
+    let { data, error } = await this.client
       .from('discovered_jobs')
-      .upsert(
-        {
-          user_id: job.userId,
-          platform: job.platform,
-          external_job_id: job.externalJobId,
-          job_url: job.jobUrl,
-          title: job.title,
-          company: job.company,
-          location: job.location ?? null,
-          employment_type: job.employmentType ?? null,
-          work_mode: job.workMode ?? null,
-          experience_requirements: job.experienceRequirements ?? null,
-          salary_text: job.salaryText ?? null,
-          description: job.description,
-        },
-        { onConflict: 'user_id,platform,external_job_id' },
-      )
+      .upsert(extendedPayload, { onConflict: 'user_id,platform,external_job_id' })
       .select()
       .single();
+
+    if (error && (error.code === '42703' || error.message?.includes('column'))) {
+      const retry = await this.client
+        .from('discovered_jobs')
+        .upsert(basePayload, { onConflict: 'user_id,platform,external_job_id' })
+        .select()
+        .single();
+      data = retry.data;
+      error = retry.error;
+    }
 
     if (error) throw error;
 
@@ -98,8 +121,27 @@ export class SupabaseJobRepository implements IJobRepository {
     return {
       ...job,
       id: data.id,
+      isSaved: Boolean(data.is_saved),
+      isShortlisted: Boolean(data.is_shortlisted),
+      postedAt: data.posted_at ?? null,
       discoveredAt: data.discovered_at,
     };
+  }
+
+  public async updateJobFlags(
+    userId: UUID,
+    jobId: UUID,
+    flags: { isSaved?: boolean; isShortlisted?: boolean },
+  ): Promise<void> {
+    const patch: Record<string, unknown> = {};
+    if (flags.isSaved !== undefined) patch.is_saved = flags.isSaved;
+    if (flags.isShortlisted !== undefined) patch.is_shortlisted = flags.isShortlisted;
+    const { error } = await this.client
+      .from('discovered_jobs')
+      .update(patch)
+      .eq('id', jobId)
+      .eq('user_id', userId);
+    if (error) throw error;
   }
 
   public async saveMatchResult(result: Omit<JobMatchResult, 'id' | 'evaluatedAt'>): Promise<JobMatchResult> {

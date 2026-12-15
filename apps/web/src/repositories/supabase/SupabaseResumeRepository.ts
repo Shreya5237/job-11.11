@@ -71,12 +71,25 @@ export class SupabaseResumeRepository implements IResumeRepository {
         parsed_data: input.parsedData,
         parse_status: 'parsed',
         is_primary: input.isPrimary,
+        ...(input.targetJobId !== undefined ? { target_job_id: input.targetJobId } : {}),
+        ...(input.userApproved !== undefined ? { user_approved: input.userApproved } : {}),
+        ...(input.versionIdentifier !== undefined ? { version_identifier: input.versionIdentifier } : {}),
       })
       .select()
       .single();
 
     if (error) throw error;
     return this.mapRow(data);
+  }
+
+  public async setPrimaryResume(userId: UUID, resumeId: UUID): Promise<void> {
+    await this.client.from('resumes').update({ is_primary: false }).eq('user_id', userId);
+    const { error } = await this.client
+      .from('resumes')
+      .update({ is_primary: true })
+      .eq('id', resumeId)
+      .eq('user_id', userId);
+    if (error) throw error;
   }
 
   public async updateParsedData(userId: UUID, resumeId: UUID, parsedData: ParsedResumeData): Promise<ResumeRecord> {
@@ -117,9 +130,12 @@ export class SupabaseResumeRepository implements IResumeRepository {
   public async uploadFileToPrivateBucket(userId: UUID, file: File): Promise<string> {
     const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, '_');
     const storagePath = `${userId}/${Date.now()}-${safeName}`;
+    const ext = file.name.split('.').pop()?.toUpperCase() as ResumeRecord['fileType'] | undefined;
+    const inferredMime =
+      file.type || (ext && MIME_BY_FILE_TYPE[ext]) || 'application/pdf';
     const { error } = await this.client.storage.from('resumes').upload(storagePath, file, {
       upsert: false,
-      contentType: file.type || 'application/pdf',
+      contentType: inferredMime,
     });
     if (error) throw error;
     return storagePath;
@@ -145,6 +161,29 @@ export class SupabaseResumeRepository implements IResumeRepository {
       (row.extracted_text as string | null | undefined) ??
       null;
 
+    const rawParsed = (row.parsed_data ?? {}) as Partial<ParsedResumeData>;
+    const parsedData: ParsedResumeData = {
+      fullName: rawParsed.fullName ?? null,
+      email: rawParsed.email ?? null,
+      phoneNumber: rawParsed.phoneNumber ?? null,
+      college: rawParsed.college ?? null,
+      degree: rawParsed.degree ?? null,
+      specialization: rawParsed.specialization ?? null,
+      graduationYear: rawParsed.graduationYear ?? null,
+      cgpa: rawParsed.cgpa ?? null,
+      programmingLanguages: Array.isArray(rawParsed.programmingLanguages) ? rawParsed.programmingLanguages : [],
+      technicalSkills: Array.isArray(rawParsed.technicalSkills) ? rawParsed.technicalSkills : [],
+      frameworks: Array.isArray(rawParsed.frameworks) ? rawParsed.frameworks : [],
+      databases: Array.isArray(rawParsed.databases) ? rawParsed.databases : [],
+      tools: Array.isArray(rawParsed.tools) ? rawParsed.tools : [],
+      projects: Array.isArray(rawParsed.projects) ? rawParsed.projects : [],
+      internships: Array.isArray(rawParsed.internships) ? rawParsed.internships : [],
+      workExperience: Array.isArray(rawParsed.workExperience) ? rawParsed.workExperience : [],
+      certifications: Array.isArray(rawParsed.certifications) ? rawParsed.certifications : [],
+      achievements: Array.isArray(rawParsed.achievements) ? rawParsed.achievements : [],
+      rawSummary: rawParsed.rawSummary ?? null,
+    };
+
     return {
       id: row.id as string,
       userId: row.user_id as string,
@@ -153,8 +192,11 @@ export class SupabaseResumeRepository implements IResumeRepository {
       storagePath,
       fileSizeBytes: Number(row.file_size_bytes ?? 0),
       rawText,
-      parsedData: (row.parsed_data ?? {}) as ParsedResumeData,
+      parsedData,
       isPrimary: Boolean(row.is_primary),
+      targetJobId: (row.target_job_id as string | null) ?? null,
+      userApproved: row.user_approved !== undefined ? Boolean(row.user_approved) : true,
+      versionIdentifier: (row.version_identifier as string | null) ?? null,
       createdAt: row.created_at as string,
       updatedAt: row.updated_at as string,
     };

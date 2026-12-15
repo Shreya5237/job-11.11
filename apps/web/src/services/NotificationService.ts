@@ -17,6 +17,8 @@ const PREF_KEY_BY_TYPE: Record<NotificationType, keyof Omit<NotificationPreferen
   approval_required: 'approvalRequired',
   verified_response: 'verifiedResponse',
   interview_scheduled: 'interviewScheduled',
+  follow_up_reminder: 'followUpReminder',
+  daily_summary: 'dailySummary',
 };
 
 export class NotificationService implements NotificationProvider {
@@ -57,5 +59,33 @@ export class NotificationService implements NotificationProvider {
       };
     }
     return this.notificationRepo.createNotification(input);
+  }
+
+  public async sendDailySummary(
+    userId: UUID,
+    summary: { discovered: number; matched: number; submitted: number; remaining: number },
+  ): Promise<AppNotification> {
+    return this.send({
+      userId,
+      type: 'daily_summary',
+      title: 'Daily Job Search Summary',
+      message: `Today: ${summary.discovered} discovered, ${summary.matched} matched, ${summary.submitted} submitted (${summary.remaining} remaining).`,
+      actionUrl: '/dashboard',
+    });
+  }
+
+  public async sendFollowUpReminder(
+    userId: UUID,
+    jobTitle: string,
+    company: string,
+    followUpDate: string,
+  ): Promise<AppNotification> {
+    return this.send({
+      userId,
+      type: 'follow_up_reminder',
+      title: 'Follow-Up Reminder',
+      message: `Follow up on your ${jobTitle} application at ${company} (scheduled ${new Date(followUpDate).toLocaleDateString()}).`,
+      actionUrl: '/applications',
+    });
   }
 }

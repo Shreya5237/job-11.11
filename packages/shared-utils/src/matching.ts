@@ -45,6 +45,7 @@ export interface DeterministicMatchInput {
     | 'employmentType'
     | 'workMode'
     | 'experienceRequirements'
+    | 'salaryText'
     | 'requiredTechnicalSkills'
     | 'preferredSkills'
     | 'requiredQualifications'
@@ -54,9 +55,40 @@ export interface DeterministicMatchInput {
   education: EducationRecord[];
   preferences: Pick<
     UserJobPreferences,
-    'roles' | 'customRoles' | 'employmentTypes' | 'experienceLevel' | 'locations' | 'workPreferences' | 'excludedCompanies'
+    | 'roles'
+    | 'customRoles'
+    | 'employmentTypes'
+    | 'experienceLevel'
+    | 'locations'
+    | 'workPreferences'
+    | 'excludedCompanies'
+    | 'fullTimeSalaryRange'
+    | 'internshipStipendRange'
   >;
   weights?: ScoringWeights;
+}
+
+export function computeJobFreshness(postedAt?: string | null, discoveredAt?: string | null, now = new Date()): {
+  label: 'Fresh' | 'Recent' | 'Aging' | 'Stale';
+  ageDays: number;
+} {
+  const ref = postedAt || discoveredAt;
+  if (!ref) return { label: 'Recent', ageDays: 0 };
+  const diffMs = Math.max(0, now.getTime() - new Date(ref).getTime());
+  const ageDays = Math.floor(diffMs / (1000 * 60 * 60 * 24));
+  if (ageDays <= 2) return { label: 'Fresh', ageDays };
+  if (ageDays <= 7) return { label: 'Recent', ageDays };
+  if (ageDays <= 21) return { label: 'Aging', ageDays };
+  return { label: 'Stale', ageDays };
+}
+
+function parseSalaryMinLpa(text?: string | null): number | null {
+  if (!text) return null;
+  const lpaMatch = text.match(/(\d+(?:\.\d+)?)\s*(?:–|-|to)?\s*(?:\d+(?:\.\d+)?)?\s*LPA/i);
+  if (lpaMatch?.[1]) return Number(lpaMatch[1]);
+  const inrMatch = text.replace(/,/g, '').match(/₹\s*(\d{5,8})/);
+  if (inrMatch?.[1]) return Number(inrMatch[1]) / 100000;
+  return null;
 }
 
 export type ComputedJobMatch = Omit<JobMatchResult, 'id' | 'userId' | 'discoveredJobId' | 'evaluatedAt'>;
@@ -194,6 +226,23 @@ export function computeWeightedJobMatch(input: DeterministicMatchInput): Compute
     ? weights.employmentPreference
     : Math.round(weights.employmentPreference * 0.25);
 
+  // 7. Salary Compatibility (default 5% when configured)
+  const salaryWeight = weights.salaryCompatibility ?? 0;
+  const jobMinLpa = parseSalaryMinLpa(input.job.salaryText);
+  const prefMinLpa = parseSalaryMinLpa(input.preferences.fullTimeSalaryRange);
+  let salaryCompatibilityScore = Math.round(salaryWeight * 0.8);
+  let salaryNote: string | null = null;
+
+  if (jobMinLpa !== null && prefMinLpa !== null) {
+    if (jobMinLpa >= prefMinLpa) {
+      salaryCompatibilityScore = salaryWeight;
+      salaryNote = `Compensation (${input.job.salaryText}) meets your expectation (${input.preferences.fullTimeSalaryRange}).`;
+    } else {
+      salaryCompatibilityScore = Math.round(salaryWeight * 0.2);
+      salaryNote = `Compensation (${input.job.salaryText}) may be below your target (${input.preferences.fullTimeSalaryRange}).`;
+    }
+  }
+
   const breakdown: JobMatchBreakdown = {
     technicalSkillsScore,
     roleRelevanceScore,
@@ -201,6 +250,7 @@ export function computeWeightedJobMatch(input: DeterministicMatchInput): Compute
     educationalEligibilityScore,
     locationCompatibilityScore,
     employmentPreferenceScore,
+    salaryCompatibilityScore,
   };
 
   let totalScore = Math.min(
@@ -212,9 +262,15 @@ export function computeWeightedJobMatch(input: DeterministicMatchInput): Compute
         experienceCompatibilityScore +
         educationalEligibilityScore +
         locationCompatibilityScore +
-        employmentPreferenceScore,
+        employmentPreferenceScore +
+        salaryCompatibilityScore,
     ),
   );
+
+  // Preserve backward compatibility when legacy 6-weight configs (salaryWeight === 0) are used
+  if (salaryWeight === 0 && jobMinLpa !== null && prefMinLpa !== null && jobMinLpa < prefMinLpa) {
+    totalScore = Math.max(0, totalScore - 5);
+  }
 
   if (isExcludedCompany) {
     totalScore = Math.min(totalScore, 20);
@@ -246,11 +302,16 @@ export function computeWeightedJobMatch(input: DeterministicMatchInput): Compute
               : 'Experience gap exceeds your configured range.'
             : 'Low overlap with your current profile skills; consider upskilling or skipping.';
 
-  const explanation = [
+  const explanationParts = [
     `Matched ${matchingSkills.length} of ${requiredSkills.length || 0} listed technical skills.`,
     experienceCompatibility + '.',
     locationCompatibility + '.',
-  ].join(' ');
+  ];
+  if (salaryNote) {
+    explanationParts.push(salaryNote);
+  }
+
+  const explanation = explanationParts.join(' ');
 
   return {
     matchScore: totalScore,

@@ -11,12 +11,10 @@ export default defineConfig({
       input: {
         popup: path.resolve(__dirname, 'popup.html'),
         background: path.resolve(__dirname, 'src/background/serviceWorker.ts'),
-        content: path.resolve(__dirname, 'src/content/linkedinContent.ts'),
       },
       output: {
         entryFileNames: (chunkInfo) => {
           if (chunkInfo.name === 'background') return 'background.js';
-          if (chunkInfo.name === 'content') return 'content.js';
           return 'assets/[name]-[hash].js';
         },
       },
